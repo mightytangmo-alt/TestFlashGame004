@@ -2,8 +2,8 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Flash Game Player</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Flash Game Player (AS2 D-Pad + Jump)</title>
   <style>
     * {
       box-sizing: border-box;
@@ -25,6 +25,7 @@
       width: 100%;
       max-width: 960px;
       aspect-ratio: 3 / 4;
+      max-height: 68vh;
       background-color: #000;
       border: 1px solid #2a2f3a;
       border-radius: 10px;
@@ -42,12 +43,86 @@
       font-size: 0.875rem;
       color: #9ca3af;
       text-align: center;
+      margin: 0;
+    }
+
+    /* แผงควบคุม: ปุ่มทิศทาง ซ้าย/ขวา/บน/ล่าง + ปุ่มกระโดด */
+    .controls-area {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 60px);
+      grid-template-rows: repeat(3, 60px);
+      gap: 8px;
+    }
+    .ctrl-btn {
+      background-color: #1f2430;
+      color: #f3f4f6;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.06s ease, background-color 0.1s ease;
+    }
+    .ctrl-btn:active,
+    .ctrl-btn.is-pressed {
+      background-color: #2563eb;
+      border-color: #60a5fa;
+      transform: scale(0.95);
+    }
+    .btn-up    { grid-column: 2; grid-row: 1; }
+    .btn-left  { grid-column: 1; grid-row: 2; }
+    .btn-right { grid-column: 3; grid-row: 2; }
+    .btn-down  { grid-column: 2; grid-row: 3; }
+
+    /* ปุ่มกระโดด */
+    .btn-jump {
+      width: 96px;
+      height: 96px;
+      border-radius: 999px;
+      background-color: #16a34a;
+      border-color: #4ade80;
+      font-size: 1rem;
+      letter-spacing: 0.02em;
+    }
+    .btn-jump:active,
+    .btn-jump.is-pressed {
+      background-color: #15803d;
+      border-color: #86efac;
     }
   </style>
 </head>
 <body>
   <div id="game-container" class="game-frame"></div>
-  <p class="hint">หากเกมไม่ตอบสนองต่อปุ่มกด ให้คลิกที่หน้าจอเกม 1 ครั้งก่อน</p>
+
+  <!-- ปุ่มทิศทาง + ปุ่มกระโดด -->
+  <div class="controls-area" aria-label="ปุ่มควบคุมเกม">
+    <div class="dpad" aria-label="ปุ่มควบคุมทิศทาง">
+      <button type="button" class="ctrl-btn btn-up"    data-key="ArrowUp"    data-code="ArrowUp"    data-key-code="38" aria-label="บน">▲</button>
+      <button type="button" class="ctrl-btn btn-left"  data-key="ArrowLeft"  data-code="ArrowLeft"  data-key-code="37" aria-label="ซ้าย">◀</button>
+      <button type="button" class="ctrl-btn btn-right" data-key="ArrowRight" data-code="ArrowRight" data-key-code="39" aria-label="ขวา">▶</button>
+      <button type="button" class="ctrl-btn btn-down"  data-key="ArrowDown"  data-code="ArrowDown"  data-key-code="40" aria-label="ล่าง">▼</button>
+    </div>
+
+    <!-- ค่าเริ่มต้นเป็นปุ่ม Space (keyCode 32) -->
+    <button type="button" class="ctrl-btn btn-jump" data-key=" " data-code="Space" data-key-code="32" aria-label="กระโดด">กระโดด</button>
+  </div>
+
+  <p class="hint">กดค้างหรือแตะค้างที่ปุ่มทิศทางหรือปุ่มกระโดดเพื่อบังคับในเกม AS2</p>
 
   <!-- ตั้งค่า Ruffle ก่อนโหลดสคริปต์ -->
   <script>
@@ -57,7 +132,6 @@
       unmuteOverlay: "visible",
       letterbox: "on",
       quality: "high", // Options: "low", "medium", "high", "best"
-      //preferredRenderer: "webgpu",// Optional: "wgpu-webgl", "webgpu", "canvas"
       contextMenu: false
     };
   </script>
@@ -81,6 +155,55 @@
         console.error("โหลดไฟล์เกมไม่สำเร็จ:", err);
         container.innerHTML =
           '<p style="padding:16px;text-align:center;">ไม่สามารถโหลดไฟล์เกมได้ กรุณาตรวจสอบชื่อไฟล์ .swf และเส้นทาง</p>';
+      });
+
+      function sendKeyEvent(type, btn) {
+        const key = btn.dataset.key;
+        const code = btn.dataset.code;
+        const keyCode = Number(btn.dataset.keyCode);
+
+        if (typeof player.focus === "function") {
+          player.focus();
+        }
+
+        const eventInit = {
+          key,
+          code,
+          keyCode,
+          which: keyCode,
+          bubbles: true,
+          cancelable: true
+        };
+
+        player.dispatchEvent(new KeyboardEvent(type, eventInit));
+        window.dispatchEvent(new KeyboardEvent(type, eventInit));
+      }
+
+      const controlButtons = document.querySelectorAll(".ctrl-btn");
+
+      controlButtons.forEach((btn) => {
+        let isHolding = false;
+
+        const pressStart = (e) => {
+          e.preventDefault();
+          if (isHolding) return;
+          isHolding = true;
+          btn.classList.add("is-pressed");
+          sendKeyEvent("keydown", btn);
+        };
+
+        const pressEnd = (e) => {
+          if (e) e.preventDefault();
+          if (!isHolding) return;
+          isHolding = false;
+          btn.classList.remove("is-pressed");
+          sendKeyEvent("keyup", btn);
+        };
+
+        btn.addEventListener("pointerdown", pressStart);
+        btn.addEventListener("pointerup", pressEnd);
+        btn.addEventListener("pointercancel", pressEnd);
+        btn.addEventListener("pointerleave", pressEnd);
       });
     });
   </script>
