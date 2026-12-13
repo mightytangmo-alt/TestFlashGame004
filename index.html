@@ -41,6 +41,7 @@
     .game-frame ruffle-player {
       width: 100%;
       height: 100%;
+      display: block;
     }
 
     /* ซ่อนแผงควบคุมไว้ตั้งแต่เปิดหน้าเว็บ จนกว่าเกม AS2 จะสั่งแสดง */
@@ -55,8 +56,8 @@
       pointer-events: none; /* ให้พื้นที่ว่างรอบปุ่มกดทะลุไปถึงตัวเกมได้ */
       user-select: none;
       -webkit-user-select: none;
-      touch-action: manipulation;
-      z-index: 10;
+      touch-action: none;
+      z-index: 20;
     }
     .controls-area.is-visible {
       display: flex;
@@ -81,6 +82,7 @@
       align-items: center;
       justify-content: center;
       backdrop-filter: blur(4px);
+      touch-action: none;
       transition: transform 0.06s ease, background-color 0.1s ease;
       pointer-events: auto;
     }
@@ -144,7 +146,7 @@
       autoplay: "auto",
       unmuteOverlay: "visible",
       letterbox: "on",
-      quality: "high", // Options: "low", "medium", "high", "best"
+      quality: "high",
       contextMenu: false
     };
   </script>
@@ -152,14 +154,30 @@
   <!-- โหลด Ruffle จาก CDN -->
   <script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
 
-  <!-- ฟังก์ชันรับคำสั่งจากเกม AS2 เพื่อซ่อน/แสดงปุ่มควบคุม -->
+  <!-- ระบบควบคุมปุ่มและรับคำสั่งจากเกม AS2 -->
   <script>
-    function releaseAllHeldControls() {
-      document.querySelectorAll(".ctrl-btn.is-pressed").forEach((btn) => {
-        btn.classList.remove("is-pressed");
+    (() => {
+      let rufflePlayer = null;
+      let isControlsVisible = false;
+
+      function getActivePlayer() {
+        return rufflePlayer || document.querySelector("#game-container ruffle-player");
+      }
+
+      function dispatchKeyToTargets(type, btn) {
         const key = btn.dataset.key;
         const code = btn.dataset.code;
         const keyCode = Number(btn.dataset.keyCode);
+        const player = getActivePlayer();
+
+        if (type === "keydown" && player && typeof player.focus === "function") {
+          try {
+            player.focus({ preventScroll: true });
+          } catch (_) {
+            player.focus();
+          }
+        }
+
         const eventInit = {
           key,
           code,
@@ -168,100 +186,122 @@
           bubbles: true,
           cancelable: true
         };
-        const player = document.querySelector("#game-container ruffle-player");
+
         if (player) {
-          player.dispatchEvent(new KeyboardEvent("keyup", eventInit));
+          player.dispatchEvent(new KeyboardEvent(type, eventInit));
         }
-        window.dispatchEvent(new KeyboardEvent("keyup", eventInit));
-      });
-    }
-
-    window.setGameControlsVisible = function (visible) {
-      const controls = document.getElementById("game-controls") || document.querySelector(".controls-area");
-      if (!controls) return;
-
-      const shouldShow = Boolean(visible);
-      if (shouldShow) {
-        controls.classList.add("is-visible");
-      } else {
-        releaseAllHeldControls();
-        controls.classList.remove("is-visible");
-      }
-    };
-  </script>
-
-  <!-- สร้าง Player และโหลดไฟล์ .swf -->
-  <script>
-    const SWF_FILE_PATH = "./test_diceMobile_5.swf"; // เปลี่ยนเป็นชื่อไฟล์ .swf ของคุณ
-
-    window.addEventListener("DOMContentLoaded", () => {
-      const ruffle = window.RufflePlayer.newest();
-      const player = ruffle.createPlayer();
-      const container = document.getElementById("game-container");
-
-      const oldPlayer = container.querySelector("ruffle-player");
-      if (oldPlayer) {
-        oldPlayer.remove();
-      }
-      container.prepend(player);
-
-      player.load(SWF_FILE_PATH).catch((err) => {
-        console.error("โหลดไฟล์เกมไม่สำเร็จ:", err);
-        const errMsg = document.createElement("p");
-        errMsg.style.cssText = "padding:16px;text-align:center;z-index:5;";
-        errMsg.textContent = "ไม่สามารถโหลดไฟล์เกมได้ กรุณาตรวจสอบชื่อไฟล์ .swf และเส้นทาง";
-        container.prepend(errMsg);
-      });
-
-      function sendKeyEvent(type, btn) {
-        const key = btn.dataset.key;
-        const code = btn.dataset.code;
-        const keyCode = Number(btn.dataset.keyCode);
-
-        if (typeof player.focus === "function") {
-          player.focus();
-        }
-
-        const eventInit = {
-          key,
-          code,
-          keyCode,
-          which: keyCode,
-          bubbles: true,
-          cancelable: true
-        };
-
-        player.dispatchEvent(new KeyboardEvent(type, eventInit));
+        document.dispatchEvent(new KeyboardEvent(type, eventInit));
         window.dispatchEvent(new KeyboardEvent(type, eventInit));
       }
 
-      const controlButtons = document.querySelectorAll(".ctrl-btn");
-
-      controlButtons.forEach((btn) => {
-        let isHolding = false;
-
-        const pressStart = (e) => {
-          e.preventDefault();
-          if (isHolding) return;
-          isHolding = true;
-          btn.classList.add("is-pressed");
-          sendKeyEvent("keydown", btn);
-        };
-
-        const pressEnd = (e) => {
-          if (e) e.preventDefault();
-          if (!isHolding) return;
-          isHolding = false;
+      function releaseAllHeldControls() {
+        document.querySelectorAll(".ctrl-btn.is-pressed").forEach((btn) => {
           btn.classList.remove("is-pressed");
-          sendKeyEvent("keyup", btn);
-        };
+          dispatchKeyToTargets("keyup", btn);
+        });
+      }
 
-        btn.addEventListener("pointerdown", pressStart);
-        btn.addEventListener("pointerup", pressEnd);
-        btn.addEventListener("pointercancel", pressEnd);
-        btn.addEventListener("pointerleave", pressEnd);
+      window.setGameControlsVisible = function (visible) {
+        const controls = document.getElementById("game-controls") || document.querySelector(".controls-area");
+        if (!controls) return;
+
+        isControlsVisible = Boolean(visible);
+        if (isControlsVisible) {
+          controls.classList.add("is-visible");
+        } else {
+          releaseAllHeldControls();
+          controls.classList.remove("is-visible");
+        }
+      };
+
+      // ตัวช่วยสำหรับทดสอบเปิด/ปิดปุ่มได้ง่ายๆ โดยไม่กระทบการทำงานของเกม
+      window.toggleGameControls = function (forceState) {
+        const nextState = typeof forceState === "boolean" ? forceState : !isControlsVisible;
+        window.setGameControlsVisible(nextState);
+        return nextState;
+      };
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "F9") {
+          e.preventDefault();
+          window.toggleGameControls();
+        }
       });
-    });
+
+      window.addEventListener("blur", releaseAllHeldControls);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          releaseAllHeldControls();
+        }
+      });
+
+      const SWF_FILE_PATH = "./test_diceMobile_5.swf"; // เปลี่ยนเป็นชื่อไฟล์ .swf ของคุณ
+
+      window.addEventListener("DOMContentLoaded", () => {
+        const container = document.getElementById("game-container");
+        if (window.RufflePlayer && typeof window.RufflePlayer.newest === "function") {
+          const ruffle = window.RufflePlayer.newest();
+          const player = ruffle.createPlayer();
+          rufflePlayer = player;
+
+          const oldPlayer = container.querySelector("ruffle-player");
+          if (oldPlayer) {
+            oldPlayer.remove();
+          }
+          container.prepend(player);
+
+          player.load(SWF_FILE_PATH).catch((err) => {
+            console.error("โหลดไฟล์เกมไม่สำเร็จ:", err);
+            const errMsg = document.createElement("p");
+            errMsg.style.cssText = "padding:16px;text-align:center;z-index:5;";
+            errMsg.textContent = "ไม่สามารถโหลดไฟล์เกมได้ กรุณาตรวจสอบชื่อไฟล์ .swf และเส้นทาง";
+            container.prepend(errMsg);
+          });
+        }
+
+        const controlButtons = document.querySelectorAll(".ctrl-btn");
+
+        controlButtons.forEach((btn) => {
+          let activePointerId = null;
+
+          const pressStart = (e) => {
+            e.preventDefault();
+            if (activePointerId !== null) return;
+            activePointerId = e.pointerId;
+
+            if (typeof btn.setPointerCapture === "function" && e.pointerId !== undefined) {
+              try {
+                btn.setPointerCapture(e.pointerId);
+              } catch (_) {}
+            }
+
+            btn.classList.add("is-pressed");
+            dispatchKeyToTargets("keydown", btn);
+          };
+
+          const pressEnd = (e) => {
+            if (e) e.preventDefault();
+            if (activePointerId === null) return;
+            if (e && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+
+            if (typeof btn.releasePointerCapture === "function" && activePointerId !== null) {
+              try {
+                btn.releasePointerCapture(activePointerId);
+              } catch (_) {}
+            }
+
+            activePointerId = null;
+            btn.classList.remove("is-pressed");
+            dispatchKeyToTargets("keyup", btn);
+          };
+
+          btn.addEventListener("pointerdown", pressStart);
+          btn.addEventListener("pointerup", pressEnd);
+          btn.addEventListener("pointercancel", pressEnd);
+          btn.addEventListener("lostpointercapture", pressEnd);
+        });
+      });
+    })();
   </script>
 </body>
 </html>
