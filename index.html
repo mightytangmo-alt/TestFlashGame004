@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Flash Game Player (Overlay Controls)</title>
+  <title>Flash Game Player (AS2 Controls)</title>
   <style>
     * {
       box-sizing: border-box;
@@ -120,7 +120,7 @@
 <body>
   <div id="game-container" class="game-frame">
     <!-- ปุ่มทิศทาง + ปุ่มกระโดด แบบลอยทับด้านในกรอบเกม -->
-    <div class="controls-area" aria-label="ปุ่มควบคุมเกม">
+    <div id="game-controls" class="controls-area" aria-label="ปุ่มควบคุมเกม">
       <div class="dpad" aria-label="ปุ่มควบคุมทิศทาง">
         <button type="button" class="ctrl-btn btn-up"    data-key="ArrowUp"    data-code="ArrowUp"    data-key-code="38" aria-label="บน">▲</button>
         <button type="button" class="ctrl-btn btn-left"  data-key="ArrowLeft"  data-code="ArrowLeft"  data-key-code="37" aria-label="ซ้าย">◀</button>
@@ -149,6 +149,42 @@
   <!-- โหลด Ruffle จาก CDN -->
   <script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
 
+  <!-- ฟังก์ชันรับคำสั่งจากเกม AS2 เพื่อซ่อน/แสดงปุ่มควบคุม -->
+  <script>
+    function releaseAllHeldControls() {
+      document.querySelectorAll(".ctrl-btn.is-pressed").forEach((btn) => {
+        btn.classList.remove("is-pressed");
+        const key = btn.dataset.key;
+        const code = btn.dataset.code;
+        const keyCode = Number(btn.dataset.keyCode);
+        const eventInit = {
+          key,
+          code,
+          keyCode,
+          which: keyCode,
+          bubbles: true,
+          cancelable: true
+        };
+        const player = document.querySelector("#game-container ruffle-player");
+        if (player) {
+          player.dispatchEvent(new KeyboardEvent("keyup", eventInit));
+        }
+        window.dispatchEvent(new KeyboardEvent("keyup", eventInit));
+      });
+    }
+
+    window.setGameControlsVisible = function (visible) {
+      const controls = document.getElementById("game-controls") || document.querySelector(".controls-area");
+      if (!controls) return;
+
+      const shouldShow = Boolean(visible);
+      if (!shouldShow) {
+        releaseAllHeldControls();
+      }
+      controls.style.display = shouldShow ? "" : "none";
+    };
+  </script>
+
   <!-- สร้าง Player และโหลดไฟล์ .swf -->
   <script>
     const SWF_FILE_PATH = "./test_diceMobile_5.swf"; // เปลี่ยนเป็นชื่อไฟล์ .swf ของคุณ
@@ -158,7 +194,6 @@
       const player = ruffle.createPlayer();
       const container = document.getElementById("game-container");
 
-      // ลบเฉพาะ ruffle-player เก่าหากมี ไม่ลบ .controls-area
       const oldPlayer = container.querySelector("ruffle-player");
       if (oldPlayer) {
         oldPlayer.remove();
