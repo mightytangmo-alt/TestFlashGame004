@@ -43,12 +43,12 @@
       height: 100%;
     }
 
-    /* แผงควบคุมลอยทับด้านล่างของกรอบเกม */
+    /* ซ่อนแผงควบคุมไว้ตั้งแต่เปิดหน้าเว็บ จนกว่าเกม AS2 จะสั่งแสดง */
     .controls-area {
+      display: none;
       position: absolute;
       inset: auto 0 16px 0;
       padding: 0 18px;
-      display: flex;
       align-items: flex-end;
       justify-content: space-between;
       gap: 16px;
@@ -57,6 +57,9 @@
       -webkit-user-select: none;
       touch-action: manipulation;
       z-index: 10;
+    }
+    .controls-area.is-visible {
+      display: flex;
     }
 
     .dpad {
@@ -119,7 +122,7 @@
 </head>
 <body>
   <div id="game-container" class="game-frame">
-    <!-- ปุ่มทิศทาง + ปุ่มกระโดด แบบลอยทับด้านในกรอบเกม -->
+    <!-- ปุ่มทิศทาง + ปุ่มกระโดด แบบลอยทับด้านในกรอบเกม (ซ่อนตั้งแต่ต้น) -->
     <div id="game-controls" class="controls-area" aria-label="ปุ่มควบคุมเกม">
       <div class="dpad" aria-label="ปุ่มควบคุมทิศทาง">
         <button type="button" class="ctrl-btn btn-up"    data-key="ArrowUp"    data-code="ArrowUp"    data-key-code="38" aria-label="บน">▲</button>
@@ -178,10 +181,12 @@
       if (!controls) return;
 
       const shouldShow = Boolean(visible);
-      if (!shouldShow) {
+      if (shouldShow) {
+        controls.classList.add("is-visible");
+      } else {
         releaseAllHeldControls();
+        controls.classList.remove("is-visible");
       }
-      controls.style.display = shouldShow ? "" : "none";
     };
   </script>
 
